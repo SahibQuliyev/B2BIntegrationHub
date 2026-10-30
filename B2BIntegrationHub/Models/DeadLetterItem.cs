@@ -5,9 +5,10 @@ namespace B2BIntegrationHub.Models;
 
 public class DeadLetterItem
 {
-    [BsonId]
-    [BsonRepresentation(BsonType.ObjectId)]
-    public required string Id { get; set; }
+    public const string CollectionName = "FailedPayloads";
+
+    [BsonElement("id")]
+    public required string Id { get; init; }
 
     [BsonElement("failedAt")]
     [BsonRepresentation(BsonType.String)]

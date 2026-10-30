@@ -5,8 +5,10 @@ namespace B2BIntegrationHub.Models;
 
 public class ProductItem
 {
+    public const string CollectionName = "Products";
+
     [BsonElement("id")]
-    public required string Id { get; set; }
+    public required string Id { get; init; }
 
     [BsonElement("supplierId")]
     public required string SupplierId { get; set; }
