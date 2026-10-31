@@ -18,6 +18,13 @@ public class MongoConnector
         _resiliancePipeline = MongoResiliencePolicies.CreateMongoRetryPipeline(_logger);
     }
 
+    public async Task<IEnumerable<DeadLetterItem>> GetDeadLetterItems(FilterDefinition<DeadLetterItem> filter, int limit = 10, CancellationToken cancellationToken = default)
+    {
+        var collection = _database.GetCollection<DeadLetterItem>(DeadLetterItem.CollectionName);
+
+        return await collection.Find(filter).Limit(limit).ToListAsync(cancellationToken);
+    }
+
     public async Task<MongoSaveDto> SaveAsync(IEnumerable<ProductItem> products, CancellationToken cancellationToken)
     {
         var requests = products.Select(p =>
@@ -35,7 +42,7 @@ public class MongoConnector
         var result = await _resiliancePipeline.ExecuteAsync(async ct =>
             await productCollection.BulkWriteAsync(requests, cancellationToken: ct), cancellationToken);
 
-        _logger.LogInformation("Successfully saved {Count} products to MongoDB at {time}", products.Count(), Helper.TimeTillSeconds());
+        _logger.LogInformation("Successfully saved {Count} products to MongoDB at {time}", products.Count(), DateTime.UtcNow);
         return new MongoSaveDto(products.Count(), result.MatchedCount);
     }
 
@@ -46,6 +53,6 @@ public class MongoConnector
         var result = await _resiliancePipeline.ExecuteAsync(async ct =>
             await collection.DeleteOneAsync(Builders<DeadLetterItem>.Filter.Eq(x => x.Id, entity.Id), cancellationToken: ct), cancellationToken);
 
-        _logger.LogInformation("Successfully deleted entity with Id {Id} from MongoDB at {time}", entity.Id, Helper.TimeTillSeconds());
+        _logger.LogInformation("Successfully deleted entity with Id {Id} from MongoDB at {time}", entity.Id, DateTime.UtcNow);
     }
 }

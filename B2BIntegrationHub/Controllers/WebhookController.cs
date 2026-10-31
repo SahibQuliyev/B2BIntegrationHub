@@ -1,9 +1,8 @@
+using System.Text.Json;
 using B2BIntegrationHub.Hubs;
-using B2BIntegrationHub.Models;
-using B2BIntegrationHub.Utils;
+using B2BIntegrationHub.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
-using MongoDB.Driver;
 
 namespace B2BIntegrationHub.Controllers;
 
@@ -11,45 +10,47 @@ namespace B2BIntegrationHub.Controllers;
 [Route("api/webhook")]
 public class WebhookController : ControllerBase
 {
-    private readonly IMongoCollection<ProductItem> _productsCollection;
+    private readonly MongoConnector _mongoConnector;
+    private readonly WebhookService _webhookService;
     private readonly IHubContext<IntegrationHub> _hubContext;
     private readonly ILogger<WebhookController> _logger;
-    public WebhookController(IMongoCollection<ProductItem> productsCollection, IHubContext<IntegrationHub> hubContext, ILogger<WebhookController> logger)
+
+    public WebhookController(MongoConnector mongoConnector, IHubContext<IntegrationHub> hubContext, ILogger<WebhookController> logger, WebhookService webhookService)
     {
-        _productsCollection = productsCollection;
+        _mongoConnector = mongoConnector;
         _hubContext = hubContext;
         _logger = logger;
+        _webhookService = webhookService;
     }
 
     [HttpPost("batch")]
-    public async Task<IActionResult> UpsertProductsBatch([FromBody] List<ProductItem> products)
+    public async Task<IActionResult> UpsertProductsBatch([FromBody] JsonElement payloadElement, CancellationToken cancellationToken)
     {
-        if (products == null || products.Count == 0)
+        var rawBody = payloadElement.GetRawText();
+        var signatureHeader = Request.Headers["X-Hub-Signature"].ToString();
+
+        var (isSuccess, errorMessage, products) = await _webhookService.ProcessBatchWebhookAsync(rawBody, signatureHeader);
+
+        if (!isSuccess)
         {
-            return BadRequest(new { message = "Empty batch received" });
+            if (errorMessage!.Contains("signature") || errorMessage.Contains("header"))
+            {
+                return Unauthorized(new { error = errorMessage });
+            }
+            return BadRequest(new { error = errorMessage });
         }
 
-        List<WriteModel<ProductItem>> writeModels = [.. products.Select(p =>
-                (WriteModel<ProductItem>)new ReplaceOneModel<ProductItem>(
-                    Builders<ProductItem>.Filter.Eq(x => x.Id, p.Id),
-                    p
-                )
-                {
-                    IsUpsert = true
-                }
-            )];
+        var result = await _mongoConnector.SaveAsync(products!, cancellationToken);
 
-        var result = await _productsCollection.BulkWriteAsync(writeModels);
-
-        _logger.LogInformation("Products processed and saved at {time}: {count}", Helper.TimeTillSeconds(), products.Count);
+        _logger.LogInformation("Products processed and saved at {time}: {count}", DateTime.UtcNow, products!.Count);
 
         //await _hubContext.Clients.All.SendAsync("ReceiveProductUpdate", products.Count);
 
         return Ok(new
         {
             processedCount = products.Count,
-            matched = result.MatchedCount,
-            inserted = products.Count - result.MatchedCount
+            matched = result.Matched,
+            inserted = result.Inserted
         });
     }
 }

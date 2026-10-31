@@ -7,7 +7,8 @@ public class DeadLetterItem
 {
     public const string CollectionName = "FailedPayloads";
 
-    [BsonElement("id")]
+    [BsonElement("_id")]
+    [BsonRepresentation(BsonType.ObjectId)]
     public required string Id { get; init; }
 
     [BsonElement("failedAt")]

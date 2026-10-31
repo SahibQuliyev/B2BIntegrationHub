@@ -31,6 +31,9 @@ builder.Services.AddScoped(sp =>
     return database.GetCollection<DeadLetterItem>("FailedPayloads");
 });
 
+builder.Services.AddScoped<WebhookService>();
+builder.Services.AddScoped<MongoConnector>();
+
 builder.Services.AddHostedService<DeadLetterProcessorBackgroundService>();
 var app = builder.Build();
 
